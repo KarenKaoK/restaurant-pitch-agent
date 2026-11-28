@@ -55,7 +55,7 @@ ollama pull granite4.2:8b    # default model (research R5); several GB download
 Optional: choose another model once per shell.
 
 ```bash
-export PITCH_AGENT_LLM_MODEL=llama3.1:8b
+export PITCH_AGENT_LLM_MODEL=qwen3:8b
 ```
 
 ## 5. Real cards and the evaluation (L4)

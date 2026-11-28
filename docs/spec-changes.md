@@ -2,6 +2,16 @@
 
 Behaviour changes to a committed spec are logged here, newest first. Each entry names the spec, the baseline commit, what changed and why.
 
+## 2026-11-28 — 001-visit-card-agent: T065 import boundary (Phase 7)
+
+- **Spec**: `specs/001-visit-card-agent/tasks.md`
+- **Baseline**: commit `08693d2`
+- **Source**: T065 conflicted with plan.md, which puts both commands in `cli.py`; decided by the owner on 2026-11-28. No behaviour change.
+
+| Area | Before | After | Reason |
+|---|---|---|---|
+| T065 import boundary | No module outside `evaluation/` may import `pitch_agent.evaluation` | `cli.py` (entry point for `card` and `eval`) is also allowed; a regression test enforces the boundary | Matches plan.md and research R13: the agent modules never import the evaluation package |
+
 ## 2026-11-28 — 001-visit-card-agent: evaluation unhappy inputs (before Phase 6)
 
 - **Spec**: `specs/001-visit-card-agent/spec.md`, `data-model.md`, `contracts/cli.md`, `contracts/evaluation-report.md`, `test-cases.md`, `tasks.md`
