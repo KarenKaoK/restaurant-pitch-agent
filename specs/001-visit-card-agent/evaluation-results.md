@@ -76,9 +76,10 @@ mapping file's exclusions cover both cases, but the model did not follow them.
 
 ## Human review (SC-006)
 
-Reviewed: the opening pitches and recommendations of the 10 cards with a pitch (R02, R03, R04,
-R05, R07, R09, R12, R13, R15, R16), plus the R01, R06 and R08 pitches (`insufficient_evidence`
-cards with pain points). R10 and R11 are short cards.
+Reviewed: all 13 opening pitches. These are the pitches and recommendations of the 10
+`recommend` cards (R02, R03, R04, R05, R07, R09, R12, R13, R15, R16) and the pitches of the 3
+`insufficient_evidence` cards with pain points (R01, R06, R08). R10 and R11 are short cards
+without a pitch.
 
 **Result: SC-006 met.** Every reviewed pitch reports in the third person what guests say and does
 not blame the owner, and no recommendation breaks a product limit written in the catalog's
