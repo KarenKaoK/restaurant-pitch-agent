@@ -37,7 +37,7 @@ The model sits behind a small provider-independent interface. v1 ships a **mock*
 **Performance Goals**: none beyond usability:
 - rule-only cards and all tests run in seconds;
 - a local-model card takes minutes on CPU;
-- one full evaluation fits in roughly an hour (research R5).
+- one full evaluation fits in roughly an hour (research R5); not met: the T067 run took about 4 h 10 min ([evaluation-results.md](evaluation-results.md#run-environment)).
 
 **Constraints**:
 - no API key or paid service needed;

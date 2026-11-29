@@ -108,7 +108,10 @@ Not met, outside SC-006:
 Quality issues, not rule violations:
 
 - R01's pitch has 13 sentences, repeats "card policy was disappointing" four times and includes
-  points that are not pain points (air conditioning, complimentary tea).
+  points that are not pain points (air conditioning, complimentary tea). These points are praise,
+  not problems, so FR-016 holds: the owner decided on 2026-11-29 that FR-016 limits the problems
+  a pitch raises to pain points on the card, and that praise is allowed (spec Clarifications,
+  Session 2026-11-29).
 - R13 says "recently stopped accepting card payment" and "no longer up to date in 2023". The
   words come from the review text, not from review dates, so FR-019 holds, but they may be
   outdated.

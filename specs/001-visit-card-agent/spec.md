@@ -48,6 +48,12 @@ Unhappy inputs of the evaluation, listed before Phase 6 (owner decision 2026-11-
 - Q: What if the `--mock-responses` file is missing or not valid JSON? → A: Usage error naming the file (exit 2), for `card` and `eval`.
 - Q: What if a `restaurant_id` contains `/` or `..`? → A: The restaurant dataset is invalid (load error, exit 2). The ID names the card files in the run folder, so such an ID would write outside it (found by `/code-review`).
 
+### Session 2026-11-29
+
+Human review of the T067 evaluation run (owner decision 2026-11-29):
+
+- Q: FR-016 says the opening pitch "MUST refer only to pain points that appear on the card". May it also mention what guests praise? → A: Yes. The rule applies to the problems the pitch raises: every problem it mentions must be a pain point on the card. Praise (e.g. "guests love the fresh sushi") is allowed and is not a pain point.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Generate a visit card (Priority: P1)

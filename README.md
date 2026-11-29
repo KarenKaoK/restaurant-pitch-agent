@@ -32,17 +32,19 @@ flowchart TD
         F --> G[Map pain points to candidate products]
         G --> H[Rank products and add prerequisites]
         H --> I[Decide: recommend / insufficient evidence]
-        I --> J[Run deterministic checks<br/>e.g. quotes are verbatim, cited reviews exist]
     end
 
-    J --> K[Visit card<br/>JSON + plain text]
+    I --> K[Visit card<br/>JSON + plain text]
     D --> K
+    K -. pitch-agent eval only .-> J[Run deterministic checks<br/>e.g. quotes are verbatim, cited reviews exist]
 ```
 
 - **The LLM never chooses products.** It only sees the pain-point categories, never product IDs.
   Products come from a fixed mapping table and catalog.
-- **Model output is checked, not trusted.** Every evidence quote must appear word for word in a
-  cited review. Violations are reported, not silently repaired.
+- **Model output is checked, not trusted.** The evaluation (`pitch-agent eval`) checks every card:
+  each evidence quote must appear word for word in a cited review. Violations are reported, not
+  silently repaired. `pitch-agent card` does not run the checks, so a single card can still
+  contain a quote that is not verbatim.
 - **A human stays in the loop.** The card is a hypothesis for the sales rep, not a decision.
 
 ## Example
