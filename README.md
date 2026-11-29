@@ -45,6 +45,59 @@ flowchart TD
   cited review. Violations are reported, not silently repaired.
 - **A human stays in the loop.** The card is a hypothesis for the sales rep, not a decision.
 
+## Example
+
+Kasematten (R15), a restaurant on the Rhine promenade in Düsseldorf with 6 reviews in the data
+set. The card is from a completed evaluation run with `granite4.2:8b` through Ollama.
+
+### Input: the reviews
+
+| Review | Text | Used for |
+|---|---|---|
+| R15-001 | Card payment was not possible, but the reviewer had cash. They criticized the fish quality and said they would not return. | Cash-only pain point |
+| R15-002 | The guest alleged that an extra eight euros was added to their bill. After challenging it, they received ten euros back. | Billing pain point |
+| R15-003 | The guest criticized the lukewarm fish, the mayonnaise-heavy potato salad and the service, but liked the Rhine views. | Food and view, no pain point |
+| R15-004 | The reviewer advised to bring cash because card and electronic payments were not accepted. | Cash-only pain point |
+| R15-005 | No card payment was accepted. The reviewer reported that card payment was refused in 2025 and that there was a six-euro fee to withdraw cash at an on-site ATM. | Cash-only pain point |
+| R15-006 | The reviewer reported paying cash without receiving a receipt: you get no receipt. | Receipt pain point |
+
+### Output: the visit card (shortened)
+
+```text
+2. RECOMMENDATION DECISION
+   Decision: recommend
+
+3. PAIN POINTS
+   [PP1] cash_only — confidence: high
+         - R15-001 (expanded): "Card payment was not possible"
+         - R15-004 (expanded): "The restaurant does not accept cards"
+         - R15-005 (expanded): "No card payment was accepted"
+         - R15-005 (expanded): "had to withdraw cash because the venue accepts only cash"
+   [PP2] receipt_issue — confidence: medium
+         - R15-006 (expanded): "you get no receipt"
+   [PP3] billing_error — confidence: medium
+         - R15-002 (expanded): "an extra eight euros was added"
+
+4. RECOMMENDED PRODUCTS
+   Primary 1: dish-pay — DISH Pay / DISH Pay Now
+         Confidence: high | Support: 4 reviews (R15-001, R15-004, R15-005, R15-006) | Addresses: PP1, PP2
+   Primary 2: dish-pos — DISH POS
+         Confidence: medium | Support: 1 review (R15-002) | Addresses: PP3
+```
+
+The model found the pain points and quoted the reviews. The products, confidence levels and
+support counts were then set by rule. R15-003 is about the food and the view, so it does not
+appear in the pain points.
+
+Two of the quotes are not in the reviews. R15-004 never says "The restaurant does not accept
+cards", and R15-005 never says "had to withdraw cash because the venue accepts only cash". The
+deterministic checks flagged both in the evaluation report:
+
+```text
+Check 3: PP1: R15-004: quote is not a verbatim excerpt of the review text;
+         PP1: R15-005: quote is not a verbatim excerpt of the review text
+```
+
 ## Tech stack
 
 | Area | Choice |
