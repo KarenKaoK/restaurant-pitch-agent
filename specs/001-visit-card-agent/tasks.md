@@ -212,7 +212,7 @@ At each **Checkpoint**: run `uv run pytest` (all tests must pass), stop, wait fo
 
 **Purpose**: Final validation of the whole feature, including the real local-model evaluation and human review
 
-- [X] T065 Verify the data-access boundary in `src/pitch_agent/`: no module other than `src/pitch_agent/cli.py` (the entry point for both `card` and `eval`, plan.md) and `src/pitch_agent/evaluation/` itself imports `pitch_agent.evaluation`, and no code opens `data/raw/` (constitution V, research R13); add `tests/regression/test_boundaries.py` so a violation fails the tests; fix any violation
+- [X] T065 Verify the data-access boundary in `src/pitch_agent/`: no module other than `src/pitch_agent/cli.py` (the entry point for both `card` and `eval`, plan.md) and `src/pitch_agent/evaluation/` itself imports `pitch_agent.evaluation` or uses `data/eval/`, and no code opens `data/raw/` (constitution V, research R13); add `tests/regression/test_boundaries.py` so a violation fails the tests; fix any violation
 - [X] T066 Run quickstart steps 1–3 from [quickstart.md](quickstart.md) exactly as written and confirm every expected result
 - [ ] T067 Run the real evaluation with Ollama (quickstart step 5: `uv run pitch-agent eval`) and check `runs/<timestamp>/report.md` for SC-001 – SC-005 and the recorded git commit, provider and model
 - [ ] T068 Owner human review (SC-006) of `runs/<timestamp>/cards/*.txt`: opening pitches reporting in the third person what guests say, without blame, no recommendation breaking a product limit in `data/products/`; any agent behaviour change goes through the spec first and is logged in `docs/spec-changes.md`
