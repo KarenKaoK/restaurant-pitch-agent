@@ -47,7 +47,7 @@ Each entry records a decision, why it was taken and what else was considered. Al
 - **Rationale**: An 8B instruction model with good JSON-schema adherence fits the development machine (16 GB RAM, Intel CPU, no GPU acceleration). Smaller models (≤ 3B) are faster but weaker at fine-grained classification with exclusions.
 - **Measured speed** (T053, 2026-11-26, `granite4.2:8b` Q4_K_M, i5-8279U, 16 GB, after a reboot with no swap in use): prompt processing roughly 12–60 tokens/s, generation about 2.4 tokens/s (memory-bandwidth bound). Before the reboot, with ~18 GB of swap in use, both were about 2 tokens/s and the first R03 run timed out after 900 s. Prompts are about 4.4k tokens (R03) to 5.1k tokens (R06).
 - **Expected speed**: CPU-only inference of an 8B model is slow — roughly a few minutes per restaurant, so a full evaluation of 13 eligible restaurants may take about an hour. Closed and chain restaurants (R10, R11) never call the model. This is acceptable for v1 (one run per checkpoint) and is stated in the quickstart.
-- **Alternatives**: `llama3.1:8b` (widely used, similar size; can be selected with `--model`); a smaller model for faster development runs (selectable the same way; quality is measured by the evaluation).
+- **Alternatives**: `qwen3:8b` (the earlier default, similar size; can be selected with `--model`); a 4B model for faster development runs (selectable the same way; quality is measured by the evaluation).
 
 ## R6. Configuration
 
