@@ -212,12 +212,13 @@ At each **Checkpoint**: run `uv run pytest` (all tests must pass), stop, wait fo
 
 **Purpose**: Final validation of the whole feature, including the real local-model evaluation and human review
 
-- [X] T065 Verify the data-access boundary in `src/pitch_agent/`: no module other than `src/pitch_agent/cli.py` (the entry point for both `card` and `eval`, plan.md) and `src/pitch_agent/evaluation/` itself imports `pitch_agent.evaluation`; the `card` command opens no file in `data/raw/` or `data/eval/`, and `eval` opens no file in `data/raw/` and only the gold-label file in `data/eval/` (constitution V, FR-002, research R13); add `tests/regression/test_boundaries.py` so a violation fails the tests; fix any violation
+- [X] T065 Verify the data-access boundary in `src/pitch_agent/`: no module other than `src/pitch_agent/cli.py` (the entry point for both `card` and `eval`, plan.md) and `src/pitch_agent/evaluation/` itself imports `pitch_agent.evaluation`; the `card` command opens no file in `data/raw/` or `data/eval/`, and `eval` opens no file in `data/raw/` and only the gold-label file in `data/eval/` (constitution V, FR-002, research R13); paths the user passes explicitly (`--labels`, `--mock-responses`) are outside this check; add `tests/regression/test_boundaries.py` so a violation fails the tests; fix any violation
 - [X] T066 Run quickstart steps 1–3 from [quickstart.md](quickstart.md) exactly as written and confirm every expected result
 - [X] T067 Run the real evaluation with Ollama (quickstart step 5: `uv run pitch-agent eval`) and check `runs/<timestamp>/report.md` for SC-001 – SC-005 and the recorded git commit, provider and model
 - [X] T068 Owner human review (SC-006) of `runs/<timestamp>/cards/*.txt`: opening pitches reporting in the third person what guests say, without blame, no recommendation breaking a product limit in `data/products/`; any agent behaviour change goes through the spec first and is logged in `docs/spec-changes.md`. Results: [evaluation-results.md](evaluation-results.md)
+- [X] T069 Write TC-I10 in `tests/pipeline/test_cli_card.py`, confirm it fails, then make `card --output` refuse a path inside `<data-dir>/raw/` before loading data (FR-022a, contracts/cli.md). Move the folder check of `src/pitch_agent/evaluation/runner.py` to a shared `src/pitch_agent/paths.py` so `card` runs no evaluation code
 
-**Checkpoint**: Feature complete — run all tests, stop for owner review of the evaluation results, propose a commit message (T065–T068); the run folder is committed only if the owner decides so (research R12).
+**Checkpoint**: Feature complete — run all tests, stop for owner review of the evaluation results, propose a commit message (T065–T069); the run folder is committed only if the owner decides so (research R12).
 
 ---
 

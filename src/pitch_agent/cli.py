@@ -21,6 +21,7 @@ from pitch_agent.evaluation.runner import (
 from pitch_agent.llm import ConfigError, LLMClient
 from pitch_agent.llm.factory import create_llm
 from pitch_agent.loaders import LoadError, UnknownRestaurantError, load_agent_data
+from pitch_agent.paths import is_inside
 from pitch_agent.render import render_text
 
 EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
@@ -62,6 +63,9 @@ def _llm(parser: argparse.ArgumentParser, args: argparse.Namespace) -> LLMClient
 
 
 def _run_card(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    raw_dir = Path(args.data_dir) / "raw"
+    if args.output and is_inside(Path(args.output), raw_dir):
+        parser.error(f"--output {args.output} is inside the raw data folder {raw_dir}, which is read-only")
     llm = _llm(parser, args)
     try:
         data = load_agent_data(Path(args.data_dir))

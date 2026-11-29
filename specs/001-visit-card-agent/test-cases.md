@@ -278,6 +278,7 @@ Each check gets one passing card and at least one failing card. "Valid card" mea
 | TC-I06 | Edge case | Stub raises an error (call failed) | Error reported; no partial card |
 | TC-I07 | FR-020a | Any, for F02/F03/F04 | Stub not called (same as TC-E06) |
 | TC-I08 | FR-017a | No pain points | `insufficient_evidence`; general questions; all checks pass |
+| TC-I10 | FR-022a | Raises an error (must not be called) | `card --output` inside `<data-dir>/raw/` (an existing file, a new file, the folder in other letter case, a symlink to it): exit 2, stub not called, the raw file unchanged and no new file. Elsewhere in the data folder: exit 0 |
 
 ## L. Gold-label validation (L1)
 

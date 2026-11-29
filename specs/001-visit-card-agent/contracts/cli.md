@@ -20,7 +20,7 @@ Generates one visit card (FR-001).
 | Option | Default | Meaning |
 |---|---|---|
 | `--format text\|json` | `text` | `text`: plain-text card (FR-022). `json`: structured card (FR-023, [visit-card.md](visit-card.md)) |
-| `--output PATH` | stdout | Write the card to a file instead |
+| `--output PATH` | stdout | Write the card to a file instead; a path inside `<data-dir>/raw/` is refused (FR-022a) |
 
 | Situation | stdout | stderr | Exit code |
 |---|---|---|---|
@@ -28,6 +28,7 @@ Generates one visit card (FR-001).
 | Unknown restaurant ID (FR-004) | nothing | `Unknown restaurant: <id>` | 2 |
 | Generation failure (call failed, unparseable output) | nothing (no partial card) | `Generation failed for <id>: <reason>` | 1 |
 | Data load error (e.g. invalid mapping file) | nothing | the load error | 2 |
+| `--output` inside `<data-dir>/raw/` (FR-022a) | nothing | usage error naming the path; data not loaded, model not called, nothing written | 2 |
 
 The `card` command does not run the deterministic checks; they run in `eval`.
 
