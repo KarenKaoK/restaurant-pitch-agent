@@ -2,8 +2,11 @@
 
 Two kinds of test:
 - Imports (static): no module other than the entry point ``cli.py`` and the ``evaluation/``
-  package imports ``pitch_agent.evaluation``. Imports are a property of the source code, so they
-  are checked in the source.
+  package imports ``pitch_agent.evaluation`` through an import statement, ``import_module`` or
+  ``__import__`` (also under a ``from importlib import ... as`` name). A source scan cannot see
+  every way to load a module (an import function kept in a variable, ``runpy``), so the next
+  check covers what actually runs.
+- Evaluation code (run time): the ``card`` command runs no function of ``pitch_agent.evaluation``.
 - Data access (run time): the ``card`` command opens no file in ``data/raw/`` or ``data/eval/``,
   and ``eval`` opens no file in ``data/raw/`` and only the gold-label file in ``data/eval/``.
   Data access is a property of what the program does, so it is checked while the commands run,
@@ -21,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from pitch_agent import cli
-from pitch_agent.evaluation import runner
+from pitch_agent.evaluation import labels, runner
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = REPO_ROOT / "src" / "pitch_agent"
@@ -53,22 +56,7 @@ def _argument(node: ast.Call, position: int, keyword: str):
     return next((k.value for k in node.keywords if k.arg == keyword), None)
 
 
-def _dynamic_import(node: ast.Call, package: str) -> str | None:
-    """The module named by ``import_module(name, package)`` or ``__import__(name, ..., level)``.
-    A relative name is resolved against the given package (``__package__``, ``globals()`` or
-    unknown: the module's own package); a name that cannot be resolved is ignored."""
-    first = _argument(node, 0, "name")
-    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
-        return None
-    name = first.value
-    if _call_name(node) == "__import__":
-        level = _argument(node, 4, "level")
-        if isinstance(level, ast.Constant) and isinstance(level.value, int) and level.value > 0:
-            name = "." * level.value + name
-    else:
-        anchor = _argument(node, 1, "package")
-        if isinstance(anchor, ast.Constant) and isinstance(anchor.value, str):
-            package = anchor.value
+def _resolve(name: str, package: str) -> str | None:
     if not name.startswith("."):
         return name
     try:
@@ -77,23 +65,74 @@ def _dynamic_import(node: ast.Call, package: str) -> str | None:
         return None
 
 
+def _dynamic_imports(node: ast.Call, kind: str, package: str):
+    """The modules named by ``import_module(name, package)`` or
+    ``__import__(name, globals, locals, fromlist, level)``. A relative name is resolved against
+    the given package (``__package__``, ``globals()`` or unknown: the module's own package); a
+    name that cannot be resolved is ignored. Each ``fromlist`` entry may be a submodule."""
+    first = _argument(node, 0, "name")
+    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+        return
+    name = first.value
+    if kind == "__import__":
+        level = _argument(node, 4, "level")
+        if isinstance(level, ast.Constant) and isinstance(level.value, int) and level.value > 0:
+            name = "." * level.value + name
+        base = _resolve(name, package)
+        if base is None:
+            return
+        yield base
+        fromlist = _argument(node, 3, "fromlist")
+        if isinstance(fromlist, (ast.List, ast.Tuple)):
+            yield from (f"{base}.{e.value}" for e in fromlist.elts
+                        if isinstance(e, ast.Constant) and isinstance(e.value, str))
+        return
+    anchor = _argument(node, 1, "package")
+    if isinstance(anchor, ast.Constant) and isinstance(anchor.value, str):
+        package = anchor.value
+    target = _resolve(name, package)
+    if target is not None:
+        yield target
+
+
+def _import_call(node: ast.Call, aliases: dict[str, str]) -> str | None:
+    """``import_module`` or ``__import__`` if the call is one, else None. A bare name may be an
+    alias; an attribute call counts only as ``importlib.import_module`` or ``builtins.__import__``."""
+    func = node.func
+    if isinstance(func, ast.Name):
+        return aliases.get(func.id)
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.attr in IMPORT_CALLS:
+        return func.attr if func.value.id in ("importlib", "builtins") else None
+    return None
+
+
+def _import_call_aliases(tree) -> dict[str, str]:
+    """Local names bound to the import functions, e.g. ``from importlib import import_module as load``."""
+    aliases = {name: name for name in IMPORT_CALLS}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module in ("importlib", "builtins"):
+            for alias in node.names:
+                if alias.name in IMPORT_CALLS:
+                    aliases[alias.asname or alias.name] = alias.name
+    return aliases
+
+
 def imported_names(relative: Path, source: str):
     name = module_name(relative)
     package = name if relative.name == "__init__.py" else name.rpartition(".")[0]
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    aliases = _import_call_aliases(tree)
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                parent = package.rsplit(".", node.level - 1)[0] if node.level > 1 else package
-                base = f"{parent}.{base}" if base else parent
+            base = _resolve("." * node.level + (node.module or ""), package)
+            if base is None:
+                continue
             yield base
             yield from (f"{base}.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.Call) and _call_name(node) in IMPORT_CALLS:
-            target = _dynamic_import(node, package)
-            if target:
-                yield target
+        elif isinstance(node, ast.Call) and _import_call(node, aliases):
+            yield from _dynamic_imports(node, _import_call(node, aliases), package)
 
 
 def may_import_evaluation(relative: Path) -> bool:
@@ -125,6 +164,9 @@ def test_agent_modules_do_not_import_the_evaluation_package():
     ("llm/factory.py", 'labels = importlib.import_module("..evaluation", __package__)'),
     ("agent.py", 'e = __import__("evaluation", globals(), locals(), [], 1)'),
     ("agent.py", 'e = __import__("evaluation", level=1)'),
+    ("agent.py", 'from importlib import import_module as load\nload("pitch_agent.evaluation")'),
+    ("agent.py", '__import__("pitch_agent", fromlist=["evaluation"])'),
+    ("agent.py", '__import__("pitch_agent", globals(), locals(), ["evaluation"])'),
 ])
 def test_checker_flags_evaluation_imports(relative, source):
     assert imports_evaluation(Path(relative), source)
@@ -136,6 +178,9 @@ def test_checker_flags_evaluation_imports(relative, source):
     ("agent.py", "from pitch_agent.analysis import GenerationError"),
     ("agent.py", 'models = importlib.import_module(".models", package="pitch_agent")'),
     ("agent.py", 'x = importlib.import_module("...x", "pitch_agent")'),  # unresolvable: no crash
+    ("agent.py", '__import__("pitch_agent", fromlist=["models"])'),
+    ("agent.py", 'from importlib import import_module as load\nimport json\njson.load("pitch_agent.evaluation")'),
+    ("agent.py", 'from ...evaluation import x'),  # beyond the top-level package: not an import of it
 ])
 def test_checker_allows(relative, source):
     assert not imports_evaluation(Path(relative), source)
@@ -151,7 +196,7 @@ EVAL_DIR = DATA_DIR / "eval"
 GOLD_LABELS = EVAL_DIR / "expected.csv"
 RAW_FILE = RAW_DIR / "duesseldorf_reviews.csv"
 MOCK_RESPONSES = REPO_ROOT / "tests" / "fixtures" / "mock_responses"
-LABEL_READER = ("read_gold_labels", str(PACKAGE / "evaluation" / "labels.py"))
+LABEL_READER = labels.read_gold_labels.__code__
 _recordings: list[list] = []
 
 
@@ -164,7 +209,7 @@ class Opened:
 def _label_reader_running() -> bool:
     frame = sys._getframe(2)
     while frame is not None:
-        if (frame.f_code.co_name, frame.f_code.co_filename) == LABEL_READER:
+        if frame.f_code is LABEL_READER:
             return True
         frame = frame.f_back
     return False
@@ -188,6 +233,25 @@ def opened_files():
         yield opened
     finally:
         _recordings.pop()
+
+
+@contextmanager
+def evaluation_code_run():
+    """Collect every function of pitch_agent.evaluation called inside the block, identified by
+    the module it belongs to (not by its file path)."""
+    functions: list[str] = []
+
+    def profile(frame, event, arg):
+        module = frame.f_globals.get("__name__", "")
+        if event == "call" and (module == "pitch_agent.evaluation" or module.startswith("pitch_agent.evaluation.")):
+            functions.append(f"{module}.{frame.f_code.co_name}")
+
+    previous = sys.getprofile()
+    sys.setprofile(profile)
+    try:
+        yield functions
+    finally:
+        sys.setprofile(previous)
 
 
 def _inside(path: Path, folder: Path) -> bool:
@@ -251,6 +315,27 @@ def test_recorder_catches_a_file_opened_by_the_card_command(planted, monkeypatch
     with opened_files() as opened:
         assert run_card("R03", tmp_path) == 0
     assert opened_below(planted.parent, opened)
+
+
+def test_card_runs_no_evaluation_code(tmp_path):
+    with evaluation_code_run() as functions:
+        assert run_card("R03", tmp_path) == 0
+    assert functions == []
+
+
+def test_recorder_catches_evaluation_code_run_by_the_card_command(monkeypatch, tmp_path):
+    """However the module is loaded (here: an import function kept in a variable)."""
+    load = cli.load_agent_data
+
+    def load_and_use_evaluation(data_dir):
+        load_module = importlib.import_module
+        load_module("pitch_agent.evaluation.metrics").compute_metrics([], {})
+        return load(data_dir)
+
+    monkeypatch.setattr(cli, "load_agent_data", load_and_use_evaluation)
+    with evaluation_code_run() as functions:
+        assert run_card("R03", tmp_path) == 0
+    assert "pitch_agent.evaluation.metrics.compute_metrics" in functions
 
 
 def test_recorder_catches_gold_labels_read_by_the_agent_during_eval(monkeypatch, tmp_path):
