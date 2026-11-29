@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import os
 import subprocess
 import sys
 import time
@@ -19,6 +18,7 @@ from pitch_agent.evaluation.metrics import case_result, compute_metrics
 from pitch_agent.evaluation.report import write_card, write_report
 from pitch_agent.loaders import load_agent_data
 from pitch_agent.models import CheckResult
+from pitch_agent.paths import is_inside
 
 NOT_EVALUATED = "not evaluated: generation failed"
 PACKAGE_DIR = Path(__file__).resolve().parent  # git is asked about the code that runs
@@ -90,16 +90,6 @@ def _failed_checks(error: str) -> list[CheckResult]:
     return [CheckResult(1, False, [error])] + [CheckResult(i, False, [NOT_EVALUATED]) for i in sorted(CHECKS) if i != 1]
 
 
-def _inside(path: Path, folder: Path) -> bool:
-    """True if ``path`` is ``folder`` or below it, also on a case-insensitive file system."""
-    folder = folder.resolve()
-    if not folder.exists():
-        return path.resolve().is_relative_to(folder)
-    resolved = path.resolve()
-    return any(candidate == folder or (candidate.exists() and os.path.samefile(candidate, folder))
-               for candidate in (resolved, *resolved.parents))
-
-
 def _create_run_dir(out_dir: Path, run_id: str) -> Path:
     run_dir = out_dir / run_id
     try:
@@ -142,7 +132,7 @@ def run_evaluation(data_dir, labels_path, out_dir, llm, now=None, progress=None)
     and write the run folder (contracts/evaluation-report.md "Run folder lifecycle")."""
     data_dir, labels_path, out_dir = Path(data_dir), Path(labels_path), Path(out_dir)
     progress = progress if progress is not None else sys.stderr
-    if _inside(out_dir, data_dir):
+    if is_inside(out_dir, data_dir):
         raise OutputInsideDataError(f"--out-dir {out_dir} is inside the data folder {data_dir}")
     data = load_agent_data(data_dir)
     labels, labels_sha256 = read_gold_labels(labels_path, data.restaurants, data.catalog)

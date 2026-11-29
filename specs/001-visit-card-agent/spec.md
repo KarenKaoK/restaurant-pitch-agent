@@ -48,6 +48,13 @@ Unhappy inputs of the evaluation, listed before Phase 6 (owner decision 2026-11-
 - Q: What if the `--mock-responses` file is missing or not valid JSON? → A: Usage error naming the file (exit 2), for `card` and `eval`.
 - Q: What if a `restaurant_id` contains `/` or `..`? → A: The restaurant dataset is invalid (load error, exit 2). The ID names the card files in the run folder, so such an ID would write outside it (found by `/code-review`).
 
+### Session 2026-11-29
+
+Human review of the T067 evaluation run (owner decision 2026-11-29):
+
+- Q: FR-016 says the opening pitch "MUST refer only to pain points that appear on the card". May it also mention what guests praise? → A: Yes. The rule applies to the problems the pitch raises: every problem it mentions must be a pain point on the card. Praise (e.g. "guests love the fresh sushi") is allowed and is not a pain point. FR-016 is reworded accordingly.
+- Q: May `pitch-agent card --output` write inside the data folder? → A: Not inside the raw data folder `<data-dir>/raw/`, which is read-only (constitution V). Such a path is a usage error (exit 2), found before the data is loaded or the model is called; nothing is written. A path that reaches the raw folder through a different letter case or a symlink counts. Other locations, including the rest of the data folder, are allowed. A missing parent folder, a folder as the output path or an unwritable location are not handled in v1 (found by the Codex review of PR #4).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Generate a visit card (Priority: P1)
@@ -137,6 +144,7 @@ The project owner runs a single command that generates a visit card for every re
 - **Gold-label file saved by Excel** (UTF-8 byte order mark) or with spaces around product IDs: read normally. A file that is not UTF-8, is missing, or has no data rows: invalid as a whole.
 - **Metric with nothing to count** (no closed/chain restaurant, no `must_include` product): shown as `0/0`, "n/a".
 - **Output folder that cannot be written, or inside the data folder**: the evaluation stops before the first model call.
+- **Card output file inside the raw data folder**: refused before the data is loaded; nothing is written (FR-022a).
 - **Evaluation interrupted or stopped by an unexpected error**: cards generated so far are kept; no report is written.
 
 ## Requirements *(mandatory)*
@@ -171,7 +179,7 @@ The project owner runs a single command that generates a visit card for every re
   3. remaining ties are broken by `product_id` in ascending alphabetical order.
   The top 2 become primary recommendations, listed in rank order. Prerequisites added under FR-015 do not take a slot.
 - **FR-015b**: Every card with decision `recommend` MUST list each primary recommendation's support count, and MUST list every qualifying product that was not selected ("candidates not selected") with its confidence, support count and addressed pain points, so the rep and the deterministic checks can verify the selection.
-- **FR-016**: The opening pitch is spoken by the rep to the owner or manager and MUST report in the third person what guests say in their reviews (e.g. "several guests mention…"); it MUST NOT be written in a guest's own voice (e.g. "we reserved online…") and MUST NOT accuse or blame the owner. It MUST refer only to pain points that appear on the card.
+- **FR-016**: The opening pitch is spoken by the rep to the owner or manager and MUST report in the third person what guests say in their reviews (e.g. "several guests mention…"); it MUST NOT be written in a guest's own voice (e.g. "we reserved online…") and MUST NOT accuse or blame the owner. Every problem it raises MUST be a pain point on the card; it MAY mention what guests praise.
 - **FR-017**: Discovery questions MUST be open questions the rep can ask the owner to confirm or reject a finding. Each pain point on the card MUST have at least one discovery question. On an `insufficient_evidence` card, the findings MUST be turned into discovery questions.
 - **FR-017a**: When an eligible card has no pain points at all, the opening pitch MUST state "Not applicable", and the discovery questions MUST be general operational questions derived from the pain-point category list. Each such question MUST be labelled "Not based on reviews", MUST be linked to a category in the list, and MUST NOT claim or imply that guests mentioned a problem. General questions MUST NOT appear on a card that has pain points.
 - **FR-018**: The card MAY cite prices or pricing models stated in the catalog, but MUST NOT calculate quotes, combine prices into an offer or offer discounts.
@@ -189,6 +197,7 @@ The project owner runs a single command that generates a visit card for every re
 **Output**
 
 - **FR-022**: Every card MUST be exportable as plain text containing all sections and all evidence fields.
+- **FR-022a**: When the card is written to a file, the agent MUST refuse a path inside the raw data folder (`<data-dir>/raw/`) before loading data or calling the model, and write nothing (constitution V).
 - **FR-023**: Every card MUST also be available in a structured, machine-checkable form, so the deterministic checks can run on it.
 - **FR-024**: The agent MUST NOT contact restaurants, send messages or take any outward-facing action, and MUST NOT present the card as a final decision.
 

@@ -35,7 +35,7 @@ The single model call made for an eligible restaurant (research R7). The same co
 - Instructions to the model:
   - `quote` must be copied exactly from the cited review's text, at least 3 words long;
   - `ref` is `p1`, `p2`, … in order and never repeats (the JSON schema restricts it to the pattern `^p[0-9]+$`; uniqueness is checked by the parser);
-  - the pitch is spoken by the rep to the owner or manager, reports in the third person what guests say ("several guests mention…"), is never written in a guest's own voice, does not blame the owner and refers only to listed pain points (FR-016);
+  - the pitch is spoken by the rep to the owner or manager, reports in the third person what guests say ("several guests mention…"), is never written in a guest's own voice, does not blame the owner and refers only to listed pain points (FR-016). This instruction is deliberately stricter than FR-016, which also allows praise: the T067 evaluation ran with it, and relaxing it would change the model's output (docs/spec-changes.md, 2026-11-29);
   - discovery questions are open questions the rep asks the owner or manager, not guests (FR-017);
   - at least one question is given per pain point;
   - `general_questions` is filled only when `pain_points` is empty.

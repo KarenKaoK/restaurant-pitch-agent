@@ -146,3 +146,47 @@ def test_console_script_exit_code(fixture_data_dir):
     assert result.returncode == 2
     assert result.stdout == ""
     assert result.stderr.strip() == "Unknown restaurant: F99"
+
+
+# --- TC-I10: card --output inside the raw data folder (FR-022a) ----------------------------
+
+RAW_TEXT = "review_id,text\nX-001,raw text that must stay\n"
+
+
+@pytest.fixture
+def raw_setup(tmp_data_dir, responses):
+    """A data copy with a raw file, and a stub that must not be called."""
+    raw = tmp_data_dir / "raw"
+    raw.mkdir()
+    (raw / "reviews.csv").write_text(RAW_TEXT, encoding="utf-8")
+    return tmp_data_dir, responses({"F01": {"error": "the model must not be called"}})
+
+
+def raw_targets(data_dir: Path, tmp_path: Path):
+    raw = data_dir / "raw"
+    link = tmp_path / "link-to-raw"
+    link.symlink_to(raw, target_is_directory=True)
+    targets = [raw / "reviews.csv", raw / "new-card.txt", link / "via-link.txt"]
+    other_case = data_dir / "RAW"
+    if other_case.exists():  # case-insensitive file system
+        targets.append(other_case / "other-case.txt")
+    return targets
+
+
+def test_tc_i10_output_inside_raw_is_refused(raw_setup, tmp_path, capsys):
+    data_dir, stub = raw_setup
+    for target in raw_targets(data_dir, tmp_path):
+        with pytest.raises(SystemExit) as e:  # usage error, like the other option errors
+            main(card(data_dir, "F01", "--mock-responses", stub, "--output", str(target)))
+        out, err = capsys.readouterr()
+        assert e.value.code == 2, target
+        assert out == ""
+        assert "is inside the raw data folder" in err, err
+    assert sorted(p.name for p in (data_dir / "raw").iterdir()) == ["reviews.csv"]
+    assert (data_dir / "raw" / "reviews.csv").read_text(encoding="utf-8") == RAW_TEXT
+
+
+def test_tc_i10_output_elsewhere_in_the_data_folder_is_allowed(tmp_data_dir, capsys):
+    target = tmp_data_dir / "processed" / "f02.txt"
+    assert main(card(tmp_data_dir, "F02", "--output", str(target))) == 0
+    assert target.read_text(encoding="utf-8").startswith("VISIT CARD")
