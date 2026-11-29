@@ -1,16 +1,37 @@
-"""T065: data-access boundary (constitution V, research R13)."""
+"""T065: data-access boundary (constitution V, FR-002, research R13).
+
+Two kinds of test:
+- Imports (static): no module other than the entry point ``cli.py`` and the ``evaluation/``
+  package imports ``pitch_agent.evaluation``. Imports are a property of the source code, so they
+  are checked in the source.
+- Data access (run time): the ``card`` command opens no file in ``data/raw/`` or ``data/eval/``,
+  and ``eval`` opens no file in ``data/raw/`` and only the gold-label file in ``data/eval/``.
+  Data access is a property of what the program does, so it is checked while the commands run,
+  however the path was built.
+"""
 
 import ast
-
-import pytest
+import importlib.util
+import os
+import sys
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
-PACKAGE = Path(__file__).parents[2] / "src" / "pitch_agent"
+import pytest
+
+from pitch_agent import cli
+from pitch_agent.evaluation import runner
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = REPO_ROOT / "src" / "pitch_agent"
 # Relative to PACKAGE: the entry point for both `card` and `eval` (plan.md), and the evaluation package.
 ALLOWED_FILE = Path("cli.py")
 EVALUATION_DIR = Path("evaluation")
-PATH_CALLS = {"Path", "PurePath", "PosixPath", "WindowsPath", "joinpath", "join"}
 IMPORT_CALLS = {"import_module", "__import__"}
+
+
+# --- imports (static) ---------------------------------------------------------------------
 
 
 def modules():
@@ -20,6 +41,40 @@ def modules():
 def module_name(relative: Path) -> str:
     parts = ("pitch_agent", *relative.with_suffix("").parts)
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def _call_name(node: ast.Call) -> str:
+    return node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+
+
+def _argument(node: ast.Call, position: int, keyword: str):
+    if len(node.args) > position:
+        return node.args[position]
+    return next((k.value for k in node.keywords if k.arg == keyword), None)
+
+
+def _dynamic_import(node: ast.Call, package: str) -> str | None:
+    """The module named by ``import_module(name, package)`` or ``__import__(name, ..., level)``.
+    A relative name is resolved against the given package (``__package__``, ``globals()`` or
+    unknown: the module's own package); a name that cannot be resolved is ignored."""
+    first = _argument(node, 0, "name")
+    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+        return None
+    name = first.value
+    if _call_name(node) == "__import__":
+        level = _argument(node, 4, "level")
+        if isinstance(level, ast.Constant) and isinstance(level.value, int) and level.value > 0:
+            name = "." * level.value + name
+    else:
+        anchor = _argument(node, 1, "package")
+        if isinstance(anchor, ast.Constant) and isinstance(anchor.value, str):
+            package = anchor.value
+    if not name.startswith("."):
+        return name
+    try:
+        return importlib.util.resolve_name(name, package)
+    except (ImportError, ValueError):
+        return None
 
 
 def imported_names(relative: Path, source: str):
@@ -35,98 +90,27 @@ def imported_names(relative: Path, source: str):
                 base = f"{parent}.{base}" if base else parent
             yield base
             yield from (f"{base}.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.Call) and _call_name(node) in IMPORT_CALLS and node.args:
-            first = node.args[0]
-            if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                yield first.value
+        elif isinstance(node, ast.Call) and _call_name(node) in IMPORT_CALLS:
+            target = _dynamic_import(node, package)
+            if target:
+                yield target
 
 
-def may_use_evaluation(relative: Path) -> bool:
-    """The entry point and the evaluation package may use the evaluation package and data/eval/."""
+def may_import_evaluation(relative: Path) -> bool:
     return relative == ALLOWED_FILE or relative.parts[:1] == EVALUATION_DIR.parts
 
 
 def imports_evaluation(relative: Path, source: str) -> bool:
     """True if a module that is not allowed to imports pitch_agent.evaluation."""
-    if may_use_evaluation(relative):
+    if may_import_evaluation(relative):
         return False
     return any(n == "pitch_agent.evaluation" or n.startswith("pitch_agent.evaluation.")
                for n in imported_names(relative, source))
 
 
-def _is_folder(node, folder: str) -> bool:
-    return isinstance(node, ast.Constant) and node.value == folder
-
-
-def _call_name(node: ast.Call) -> str:
-    return node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-
-
-def _docstrings(tree) -> set[int]:
-    """IDs of the docstring constants of the module, classes and functions (prose, not paths)."""
-    owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    return {
-        id(node.body[0].value)
-        for node in ast.walk(tree)
-        if isinstance(node, owners) and node.body and isinstance(node.body[0], ast.Expr)
-        and isinstance(node.body[0].value, ast.Constant) and isinstance(node.body[0].value.value, str)
-    }
-
-
-def path_lines(source: str, folder: str):
-    """Lines that build a path through ``folder``: ``"data/<folder>/..."``, ``... / "<folder>"``,
-    ``Path(..., "<folder>")``, ``.joinpath("<folder>", ...)``, ``os.path.join(..., "<folder>")``,
-    the folder name kept in a variable (``RAW = "raw"``) or in a list or tuple of path parts.
-    Docstrings, sets and subscripts (``response["raw"]``) are not paths."""
-    tree = ast.parse(source)
-    docstrings = _docstrings(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-            parts = node.value.replace("\\", "/").split("/")
-            if len(parts) > 1 and folder in parts:
-                yield node.lineno
-        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-            if _is_folder(node.left, folder) or _is_folder(node.right, folder):
-                yield node.lineno
-        elif isinstance(node, ast.Call) and _call_name(node) in PATH_CALLS:
-            if any(_is_folder(arg, folder) for arg in node.args):
-                yield node.lineno
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and _is_folder(node.value, folder):
-            yield node.lineno
-        elif isinstance(node, (ast.List, ast.Tuple)) and any(_is_folder(e, folder) for e in node.elts):
-            yield node.lineno
-
-
-def raw_path_lines(source: str):
-    return path_lines(source, "raw")
-
-
-def read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
-
-
 def test_agent_modules_do_not_import_the_evaluation_package():
     relative = [path.relative_to(PACKAGE) for path in modules()]
-    assert [str(r) for r in relative if imports_evaluation(r, read(PACKAGE / r))] == []
-
-
-def test_no_code_opens_the_raw_data_folder():
-    offenders = [f"{path.relative_to(PACKAGE)}:{line}" for path in modules() for line in raw_path_lines(read(path))]
-    assert offenders == []
-
-
-def test_agent_modules_do_not_open_the_eval_data_folder():
-    """Constitution V: only the entry point and the evaluation package may use data/eval/."""
-    offenders = [
-        f"{relative}:{line}"
-        for relative in (path.relative_to(PACKAGE) for path in modules())
-        if not may_use_evaluation(relative)
-        for line in path_lines(read(PACKAGE / relative), "eval")
-    ]
-    assert offenders == []
-
-
-# --- the checker itself (Codex review of Phase 7): counter-examples it must catch ---------
+    assert [str(r) for r in relative if imports_evaluation(r, (PACKAGE / r).read_text(encoding="utf-8"))] == []
 
 
 @pytest.mark.parametrize("relative, source", [
@@ -136,6 +120,11 @@ def test_agent_modules_do_not_open_the_eval_data_folder():
     ("llm/factory.py", "from ..evaluation.runner import run_evaluation"),
     ("agent.py", 'labels = importlib.import_module("pitch_agent.evaluation.labels")'),
     ("agent.py", 'evaluation = __import__("pitch_agent.evaluation")'),
+    ("agent.py", 'labels = importlib.import_module(".evaluation", package="pitch_agent")'),
+    ("agent.py", 'labels = importlib.import_module(".evaluation.labels", "pitch_agent")'),
+    ("llm/factory.py", 'labels = importlib.import_module("..evaluation", __package__)'),
+    ("agent.py", 'e = __import__("evaluation", globals(), locals(), [], 1)'),
+    ("agent.py", 'e = __import__("evaluation", level=1)'),
 ])
 def test_checker_flags_evaluation_imports(relative, source):
     assert imports_evaluation(Path(relative), source)
@@ -145,50 +134,150 @@ def test_checker_flags_evaluation_imports(relative, source):
     ("cli.py", "from pitch_agent.evaluation.runner import run_evaluation"),
     ("evaluation/report.py", "from pitch_agent.evaluation.metrics import case_result"),
     ("agent.py", "from pitch_agent.analysis import GenerationError"),
+    ("agent.py", 'models = importlib.import_module(".models", package="pitch_agent")'),
+    ("agent.py", 'x = importlib.import_module("...x", "pitch_agent")'),  # unresolvable: no crash
 ])
 def test_checker_allows(relative, source):
     assert not imports_evaluation(Path(relative), source)
 
 
-@pytest.mark.parametrize("source", [
-    'X = "data/raw/duesseldorf_reviews.csv"',
-    'X = Path("data") / "raw"',
-    'X = data_dir.joinpath("raw", "duesseldorf_reviews.csv")',
-    'X = Path("data", "raw")',
-    'X = os.path.join(data_dir, "raw")',
-    'RAW = "raw"\nX = data_dir / RAW',
-    'X = "/".join(["data", "raw"])',
-    'X = Path(*("data", "raw"))',
-])
-def test_checker_flags_raw_paths(source):
-    assert list(raw_path_lines(source))
+# --- data access (run time) ---------------------------------------------------------------
+# Every file the process opens raises the "open" audit event. An audit hook cannot be removed,
+# so it stays installed and records only inside opened_files().
+
+DATA_DIR = REPO_ROOT / "data"
+RAW_DIR = DATA_DIR / "raw"
+EVAL_DIR = DATA_DIR / "eval"
+GOLD_LABELS = EVAL_DIR / "expected.csv"
+RAW_FILE = RAW_DIR / "duesseldorf_reviews.csv"
+MOCK_RESPONSES = REPO_ROOT / "tests" / "fixtures" / "mock_responses"
+LABEL_READER = ("read_gold_labels", str(PACKAGE / "evaluation" / "labels.py"))
+_recordings: list[list] = []
 
 
-@pytest.mark.parametrize("source", [
-    'if set(response) == {"raw"}: x = response["raw"]',
-    'x = "raw answer text"',
-    '"""Loads processed data; never touches data/raw/."""',
-    'class Loader:\n    """Never reads data/raw/."""',
-    'def load():\n    """Never reads data/raw/."""',
-])
-def test_checker_ignores_raw_that_is_not_a_path(source):
-    assert not list(raw_path_lines(source))
+@dataclass(frozen=True)
+class Opened:
+    path: Path  # absolute, taken when the file was opened (a later chdir does not matter)
+    by_label_reader: bool  # opened while evaluation/labels.py read_gold_labels was running
 
 
-@pytest.mark.parametrize("source", [
-    'X = "data/eval/expected.csv"',
-    'X = data_dir / "eval" / "expected.csv"',
-    'EVAL = "eval"\nX = data_dir / EVAL',
-])
-def test_checker_flags_eval_paths(source):
-    assert list(path_lines(source, "eval"))
+def _label_reader_running() -> bool:
+    frame = sys._getframe(2)
+    while frame is not None:
+        if (frame.f_code.co_name, frame.f_code.co_filename) == LABEL_READER:
+            return True
+        frame = frame.f_back
+    return False
 
 
-@pytest.mark.parametrize("relative, allowed", [
-    ("cli.py", True),
-    ("evaluation/runner.py", True),
-    ("loaders.py", False),
-    ("llm/cli.py", False),
-])
-def test_checker_allows_eval_paths_only_in_cli_and_evaluation(relative, allowed):
-    assert may_use_evaluation(Path(relative)) is allowed
+def _record_open(event, args):
+    if event == "open" and _recordings and isinstance(args[0], (str, bytes, os.PathLike)):
+        _recordings[-1].append(Opened(Path(os.path.abspath(os.fsdecode(args[0]))), _label_reader_running()))
+
+
+sys.addaudithook(_record_open)
+
+
+@contextmanager
+def opened_files():
+    """Collect every file opened inside the block. (A file opened relative to a ``dir_fd`` is
+    not visible: the audit event carries only the name.)"""
+    opened: list[Opened] = []
+    _recordings.append(opened)
+    try:
+        yield opened
+    finally:
+        _recordings.pop()
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    """True if ``path`` is ``folder`` or below it, compared as files on disk, so a different
+    letter case on a case-insensitive file system or a symlink still matches."""
+    path = path.resolve()
+    return any(candidate.exists() and os.path.samefile(candidate, folder) for candidate in (path, *path.parents))
+
+
+def opened_below(folder: Path, opened) -> list[Path]:
+    return [o.path for o in opened if _inside(o.path, folder)]
+
+
+def eval_opens_outside_the_label_reader(opened) -> list[Path]:
+    """Files in data/eval/ other than the gold labels, or opened outside read_gold_labels."""
+    return [o.path for o in opened if _inside(o.path, EVAL_DIR)
+            and not (o.by_label_reader and os.path.samefile(o.path, GOLD_LABELS))]
+
+
+def run_card(restaurant_id: str, tmp_path: Path) -> int:
+    return cli.main(["card", restaurant_id, "--data-dir", str(DATA_DIR), "--provider", "mock",
+                     "--mock-responses", str(MOCK_RESPONSES / "r03.json"),
+                     "--output", str(tmp_path / f"{restaurant_id}.txt")])
+
+
+def run_eval(tmp_path: Path) -> int:
+    return cli.main(["eval", "--data-dir", str(DATA_DIR), "--labels", str(GOLD_LABELS),
+                     "--out-dir", str(tmp_path), "--provider", "mock",
+                     "--mock-responses", str(MOCK_RESPONSES / "all.json")])
+
+
+@pytest.mark.parametrize("restaurant_id", ["R03", "R10"])  # eligible card, short card
+def test_card_opens_nothing_in_raw_or_eval(restaurant_id, tmp_path):
+    with opened_files() as opened:
+        assert run_card(restaurant_id, tmp_path) == 0
+    assert opened_below(DATA_DIR / "processed", opened), "the recorder saw no data file at all"
+    assert opened_below(RAW_DIR, opened) == []
+    assert opened_below(EVAL_DIR, opened) == []
+
+
+def test_eval_opens_nothing_in_raw_and_only_the_gold_labels_in_eval(tmp_path):
+    with opened_files() as opened:
+        assert run_eval(tmp_path) == 0
+    assert opened_below(RAW_DIR, opened) == []
+    assert opened_below(EVAL_DIR, opened), "the recorder did not see the gold labels"
+    assert eval_opens_outside_the_label_reader(opened) == []
+
+
+# --- the recorder itself: counter-examples it must catch ----------------------------------
+
+
+@pytest.mark.parametrize("planted", [GOLD_LABELS, RAW_FILE])
+def test_recorder_catches_a_file_opened_by_the_card_command(planted, monkeypatch, tmp_path):
+    load = cli.load_agent_data
+
+    def load_and_peek(data_dir):
+        planted.read_bytes()
+        return load(data_dir)
+
+    monkeypatch.setattr(cli, "load_agent_data", load_and_peek)
+    with opened_files() as opened:
+        assert run_card("R03", tmp_path) == 0
+    assert opened_below(planted.parent, opened)
+
+
+def test_recorder_catches_gold_labels_read_by_the_agent_during_eval(monkeypatch, tmp_path):
+    generate = runner.generate_card
+
+    def generate_and_peek(restaurant_id, data, llm):
+        GOLD_LABELS.read_bytes()
+        return generate(restaurant_id, data, llm)
+
+    monkeypatch.setattr(runner, "generate_card", generate_and_peek)
+    with opened_files() as opened:
+        assert run_eval(tmp_path) == 0
+    assert eval_opens_outside_the_label_reader(opened)
+
+
+def test_recorder_catches_a_path_in_different_letter_case():
+    other_case = RAW_DIR.parent / RAW_DIR.name.upper() / RAW_FILE.name
+    if not other_case.exists():
+        pytest.skip("case-sensitive file system")
+    with opened_files() as opened:
+        other_case.read_bytes()
+    assert opened_below(RAW_DIR, opened)
+
+
+def test_recorder_catches_a_relative_path_opened_after_chdir(monkeypatch):
+    with opened_files() as opened:
+        monkeypatch.chdir(RAW_DIR)
+        Path(RAW_FILE.name).read_bytes()
+        monkeypatch.chdir(REPO_ROOT)
+    assert opened_below(RAW_DIR, opened)

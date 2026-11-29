@@ -129,6 +129,7 @@ Each entry records a decision, why it was taken and what else was considered. Al
 ## R13. Data access boundaries
 
 - **Decision**: The agent package receives a `data_dir` and reads only `data_dir/processed/restaurants.csv`, `data_dir/processed/reviews.csv` and `data_dir/products/`. Gold-label reading lives in `pitch_agent/evaluation/`, which imports the agent; the agent never imports the evaluation package. Reviewer identity columns are not present in processed data; the loader keeps only the documented review fields (FR-005).
+- **Enforcement** (T065): `tests/regression/test_boundaries.py` checks imports in the source (static) and data access while `card` and `eval` run, by recording every file the process opens through Python's `open` audit event. The gold-label file may be opened only while `read_gold_labels` runs, and paths are compared as files on disk (letter case, symlinks). A run-time check catches a forbidden file however its path is built; a source scan for folder names both missed indirect paths and flagged unrelated strings (found by the Phase 7 reviews). Limits: it covers the code paths the tests run (mock provider, one eligible and one short card, one evaluation), and a file opened relative to a `dir_fd` is not visible.
 - **Rationale**: Constitution V and FR-002; TC-D13 runs the agent on a copy of `data/` without `raw/` and `eval/`.
 
 ## R14. Test organisation
