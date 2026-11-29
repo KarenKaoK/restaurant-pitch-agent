@@ -14,7 +14,7 @@ behaviour was changed in Phase 7; any fix goes through the spec first (plan.md, 
 | Provider / model | `ollama` / `granite4.2:8b` |
 | Gold labels | `data/eval/expected.csv` (sha256 `1fbcabffd78acaf278a2dbcda1d63e26f410ebcdeaeb92ec674c7275e185a0e5`) |
 | Command | `PITCH_AGENT_LLM_TIMEOUT=3600 uv run pitch-agent eval` |
-| Duration | about 4 h 10 min, 5–18 min per restaurant with a model call; no timeouts |
+| Duration | about 3 h 14 min (start 18:11:56Z, report written 21:26:11Z), 5–18 min per restaurant with a model call; no timeouts |
 
 ### Run environment
 
@@ -82,9 +82,9 @@ cards with pain points). R10 and R11 are short cards.
 
 **Result: SC-006 met.** Every reviewed pitch reports in the third person what guests say and does
 not blame the owner, and no recommendation breaks a product limit written in the catalog's
-official facts. The review also found FR-010 failures and quality issues in the pitches, listed
-below. They are outside SC-006, so the deterministic checks and SC-006 together do not catch
-them.
+official facts. The review also found FR-016 and FR-010 failures and quality issues in the
+pitches, listed below. They are outside SC-006, so the deterministic checks and SC-006 together
+do not catch them.
 
 ### Opening pitches
 
@@ -93,9 +93,19 @@ uses a guest's own voice, and no pitch blames the owner.
 
 Not met, outside SC-006:
 
+- **Problems that are not pain points on the card (FR-016).** FR-016 allows praise, but every
+  problem a pitch raises must be a pain point on the card (spec Clarifications, Session
+  2026-11-29). Four pitches raise complaints that are not:
+  - R01: "the gyoza was less impressive";
+  - R05: the classic bibimbap was average, and a guest disliked the chicken's freshness, the
+    portion size and the price (the card's pain points are order errors, a kitchen delay, absent
+    service and worn chairs);
+  - R07: the pho was bland or missing listed ingredients, and the menu is small with few vegan
+    mains (its `other_unmapped` pain point covers only more sauce and tofu);
+  - R16: "longtime guests criticize the food, service and facilities" (the card's pain points are
+    cash only, a queue and a kitchen delay).
 - **Claims not supported by the evidence (FR-010).** Both refer to pain points on the card, so
-  FR-016 "only pain points that appear on the card" holds, but the evidence does not support the
-  claim. R16 says "A few guests note they
+  FR-016 holds, but the evidence does not support the claim. R16 says "A few guests note they
   waited for their food after ordering"; no review mentions waiting for food (R16-004 waited for
   a table). R09 says the kitchen delay was "highlighted in multiple reviews"; only R09-001
   mentions it.
@@ -107,16 +117,14 @@ Not met, outside SC-006:
 
 Quality issues, not rule violations:
 
-- R01's pitch has 13 sentences, repeats "card policy was disappointing" four times and includes
-  points that are not pain points (air conditioning, complimentary tea). These points are praise,
-  not problems, so FR-016 holds: the owner decided on 2026-11-29 that FR-016 limits the problems
-  a pitch raises to pain points on the card, and that praise is allowed (spec Clarifications,
-  Session 2026-11-29).
+- R01's pitch has 13 sentences and repeats "card policy was disappointing" four times. Its praise
+  (air conditioning, complimentary tea) is allowed under FR-016; its gyoza complaint is not (see
+  above).
 - R13 says "recently stopped accepting card payment" and "no longer up to date in 2023". The
   words come from the review text, not from review dates, so FR-019 holds, but they may be
   outdated.
-- R03, R06 and R16 use blunt wording ("very unfresh", "complete disappointment", "now avoid the
-  bistro") that is accurate but may put the owner off.
+- R03 and R06 use blunt wording ("very unfresh", "complete disappointment") that is accurate but
+  may put the owner off.
 
 ### Product limits
 

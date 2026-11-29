@@ -61,14 +61,14 @@ export PITCH_AGENT_LLM_MODEL=qwen3:8b
 ## 5. Real cards and the evaluation (L4)
 
 ```bash
-uv run pitch-agent card R03          # provider defaults to ollama
-uv run pitch-agent eval
+uv run pitch-agent card R03                              # provider defaults to ollama
+PITCH_AGENT_LLM_TIMEOUT=3600 uv run pitch-agent eval     # timeout per model call, in seconds
 ```
 
 Expected:
-- **Speed**: on the development machine (CPU only), a card takes 5–18 minutes, and the full evaluation took about 4 h 10 min. Some restaurants need more than the 900 s default timeout, so the T067 run used `PITCH_AGENT_LLM_TIMEOUT=3600 uv run pitch-agent eval`. Free memory first (reboot or close other apps); swapping made an earlier run time out ([evaluation-results.md](evaluation-results.md#run-environment)). Progress is printed per restaurant; R10 and R11 finish instantly.
+- **Speed**: on the development machine (CPU only), a card takes 5–18 minutes, and the full evaluation took about 3 h 14 min. One restaurant took about 1,090 s, more than the 900 s default timeout, which is why the command above raises it (the T067 run used the same command). Free memory first (reboot or close other apps); swapping made an earlier run time out ([evaluation-results.md](evaluation-results.md#run-environment)). Progress is printed per restaurant; R10 and R11 finish instantly.
 - **Run folder**: the report records the git commit, `provider: ollama` and the model name (FR-032).
-- **Acceptance**: the run meets SC-001 – SC-005 ([spec.md](spec.md#measurable-outcomes)).
+- **Acceptance criteria**: SC-001 – SC-005 ([spec.md](spec.md#measurable-outcomes)). The T067 run met SC-002 – SC-004 and missed SC-001 and SC-005 ([evaluation-results.md](evaluation-results.md)).
 - **Human review (SC-006)**: read the opening pitches and recommendations in `runs/<timestamp>/cards/*.txt`. Every pitch should report in the third person what guests say, without blaming the owner, and no recommendation should break a product limit in `data/products/`.
 
 If Ollama is not running, the command fails with a message naming the host and model and suggesting `ollama serve` / `ollama pull`; no partial card is written.

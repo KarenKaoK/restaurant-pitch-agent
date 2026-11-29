@@ -4,14 +4,14 @@ Behaviour changes to a committed spec are logged here, newest first. Each entry 
 
 ## 2026-11-29 — 001-visit-card-agent: T065 data-access boundary, FR-016 clarification (Phase 7)
 
-- **Spec**: `specs/001-visit-card-agent/tasks.md`, `spec.md`, `research.md`
+- **Spec**: `specs/001-visit-card-agent/tasks.md`, `spec.md`, `research.md`, `contracts/model-output.md`
 - **Baseline**: commit `1d75257`
 - **Source**: the checkpoint `/code-review` and the Codex review of PR #4 found gaps in the T065 boundary test; the T068 human review raised the FR-016 question. Decided by the owner on 2026-11-29. No agent behaviour change.
 
 | Area | Before | After | Reason |
 |---|---|---|---|
-| T065 data-access boundary | No module other than `cli.py` and `evaluation/` imports `pitch_agent.evaluation` or uses `data/eval/`, and no code opens `data/raw/`; checked by scanning the source for folder names | The `card` command opens no file in `data/raw/` or `data/eval/`, and `eval` opens no file in `data/raw/` and only the gold-label file in `data/eval/`, through `read_gold_labels`; checked at run time by recording every opened file (research R13). The import check stays in the source and now also resolves relative `import_module` and `__import__` calls | The source scan missed indirect paths, flagged unrelated strings and exempted all of `cli.py`, so `card` could read gold labels unnoticed (FR-002) |
-| FR-016 opening pitch | "MUST refer only to pain points that appear on the card" | Unchanged wording; clarified: every problem the pitch raises must be a pain point on the card, praise is allowed (spec Clarifications, Session 2026-11-29) | Most pitches open with what guests praise; the strict reading would fail them all. `contracts/model-output.md` and the system prompt keep "refers only to listed pain points": stricter than the spec but compliant, and changing the prompt would change model output after the T067 run |
+| T065 data-access boundary | No module other than `cli.py` and `evaluation/` imports `pitch_agent.evaluation` or uses `data/eval/`, and no code opens `data/raw/`; checked by scanning the source for folder names | The `card` command opens no file in `data/raw/` or `data/eval/`, and `eval` opens no file in `data/raw/` and only the gold-label file in `data/eval/`, through `read_gold_labels`; checked at run time by recording every opened file, together with a run-time check that `card` runs no evaluation code (research R13). The import check stays in the source and now also resolves relative and aliased `import_module` and `__import__` calls | The source scan missed indirect paths, flagged unrelated strings and exempted all of `cli.py`, so `card` could read gold labels unnoticed (FR-002) |
+| FR-016 opening pitch | "It MUST refer only to pain points that appear on the card." | "Every problem it raises MUST be a pain point on the card; it MAY mention what guests praise." (spec Clarifications, Session 2026-11-29). The model instruction in `contracts/model-output.md` and the system prompt keep "refers only to listed pain points", now marked as deliberately stricter | Most pitches open with what guests praise; the strict reading would fail them all. The prompt is unchanged so that the T067 run still reflects the code; a pitch that follows it also meets FR-016 |
 
 ## 2026-11-28 — 001-visit-card-agent: T065 import boundary (Phase 7)
 

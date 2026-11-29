@@ -52,7 +52,7 @@ Unhappy inputs of the evaluation, listed before Phase 6 (owner decision 2026-11-
 
 Human review of the T067 evaluation run (owner decision 2026-11-29):
 
-- Q: FR-016 says the opening pitch "MUST refer only to pain points that appear on the card". May it also mention what guests praise? → A: Yes. The rule applies to the problems the pitch raises: every problem it mentions must be a pain point on the card. Praise (e.g. "guests love the fresh sushi") is allowed and is not a pain point.
+- Q: FR-016 says the opening pitch "MUST refer only to pain points that appear on the card". May it also mention what guests praise? → A: Yes. The rule applies to the problems the pitch raises: every problem it mentions must be a pain point on the card. Praise (e.g. "guests love the fresh sushi") is allowed and is not a pain point. FR-016 is reworded accordingly.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -177,7 +177,7 @@ The project owner runs a single command that generates a visit card for every re
   3. remaining ties are broken by `product_id` in ascending alphabetical order.
   The top 2 become primary recommendations, listed in rank order. Prerequisites added under FR-015 do not take a slot.
 - **FR-015b**: Every card with decision `recommend` MUST list each primary recommendation's support count, and MUST list every qualifying product that was not selected ("candidates not selected") with its confidence, support count and addressed pain points, so the rep and the deterministic checks can verify the selection.
-- **FR-016**: The opening pitch is spoken by the rep to the owner or manager and MUST report in the third person what guests say in their reviews (e.g. "several guests mention…"); it MUST NOT be written in a guest's own voice (e.g. "we reserved online…") and MUST NOT accuse or blame the owner. It MUST refer only to pain points that appear on the card.
+- **FR-016**: The opening pitch is spoken by the rep to the owner or manager and MUST report in the third person what guests say in their reviews (e.g. "several guests mention…"); it MUST NOT be written in a guest's own voice (e.g. "we reserved online…") and MUST NOT accuse or blame the owner. Every problem it raises MUST be a pain point on the card; it MAY mention what guests praise.
 - **FR-017**: Discovery questions MUST be open questions the rep can ask the owner to confirm or reject a finding. Each pain point on the card MUST have at least one discovery question. On an `insufficient_evidence` card, the findings MUST be turned into discovery questions.
 - **FR-017a**: When an eligible card has no pain points at all, the opening pitch MUST state "Not applicable", and the discovery questions MUST be general operational questions derived from the pain-point category list. Each such question MUST be labelled "Not based on reviews", MUST be linked to a category in the list, and MUST NOT claim or imply that guests mentioned a problem. General questions MUST NOT appear on a card that has pain points.
 - **FR-018**: The card MAY cite prices or pricing models stated in the catalog, but MUST NOT calculate quotes, combine prices into an offer or offer discounts.
