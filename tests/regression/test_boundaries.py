@@ -16,6 +16,7 @@ Two kinds of test:
 import ast
 import importlib.util
 import os
+import subprocess
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -95,33 +96,40 @@ def _dynamic_imports(node: ast.Call, kind: str, package: str):
         yield target
 
 
-def _import_call(node: ast.Call, aliases: dict[str, str]) -> str | None:
+IMPORT_MODULES = ("importlib", "builtins")
+
+
+def _import_call(node: ast.Call, aliases: dict[str, str], modules: set[str]) -> str | None:
     """``import_module`` or ``__import__`` if the call is one, else None. A bare name may be an
-    alias; an attribute call counts only as ``importlib.import_module`` or ``builtins.__import__``."""
+    alias; an attribute call counts only on ``importlib`` or ``builtins`` (or a name for them)."""
     func = node.func
     if isinstance(func, ast.Name):
         return aliases.get(func.id)
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.attr in IMPORT_CALLS:
-        return func.attr if func.value.id in ("importlib", "builtins") else None
+        return func.attr if func.value.id in modules else None
     return None
 
 
-def _import_call_aliases(tree) -> dict[str, str]:
-    """Local names bound to the import functions, e.g. ``from importlib import import_module as load``."""
+def _import_call_aliases(tree) -> tuple[dict[str, str], set[str]]:
+    """Local names for the import functions (``from importlib import import_module as load``)
+    and for their modules (``import importlib as il``)."""
     aliases = {name: name for name in IMPORT_CALLS}
+    modules = set(IMPORT_MODULES)
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in ("importlib", "builtins"):
+        if isinstance(node, ast.ImportFrom) and node.module in IMPORT_MODULES:
             for alias in node.names:
                 if alias.name in IMPORT_CALLS:
                     aliases[alias.asname or alias.name] = alias.name
-    return aliases
+        elif isinstance(node, ast.Import):
+            modules.update(alias.asname for alias in node.names if alias.name in IMPORT_MODULES and alias.asname)
+    return aliases, modules
 
 
 def imported_names(relative: Path, source: str):
     name = module_name(relative)
     package = name if relative.name == "__init__.py" else name.rpartition(".")[0]
     tree = ast.parse(source)
-    aliases = _import_call_aliases(tree)
+    aliases, import_modules = _import_call_aliases(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
@@ -131,8 +139,8 @@ def imported_names(relative: Path, source: str):
                 continue
             yield base
             yield from (f"{base}.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.Call) and _import_call(node, aliases):
-            yield from _dynamic_imports(node, _import_call(node, aliases), package)
+        elif isinstance(node, ast.Call) and _import_call(node, aliases, import_modules):
+            yield from _dynamic_imports(node, _import_call(node, aliases, import_modules), package)
 
 
 def may_import_evaluation(relative: Path) -> bool:
@@ -167,9 +175,33 @@ def test_agent_modules_do_not_import_the_evaluation_package():
     ("agent.py", 'from importlib import import_module as load\nload("pitch_agent.evaluation")'),
     ("agent.py", '__import__("pitch_agent", fromlist=["evaluation"])'),
     ("agent.py", '__import__("pitch_agent", globals(), locals(), ["evaluation"])'),
+    ("agent.py", 'import importlib as il\nil.import_module("pitch_agent.evaluation")'),
 ])
 def test_checker_flags_evaluation_imports(relative, source):
     assert imports_evaluation(Path(relative), source)
+
+
+def agent_module_names() -> list[str]:
+    return [module_name(r) for r in (p.relative_to(PACKAGE) for p in modules()) if not may_import_evaluation(r)]
+
+
+def evaluation_loaded_by(module_names: list[str]) -> list[str]:
+    """Evaluation modules present after importing ``module_names`` in a fresh interpreter, so
+    an import made while a module loads is seen however it is written."""
+    code = ("import importlib, sys\n"
+            f"for name in {module_names!r}: importlib.import_module(name)\n"
+            "print('\\n'.join(m for m in sys.modules if m.startswith('pitch_agent.evaluation')))")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    return result.stdout.split()
+
+
+def test_agent_modules_load_without_the_evaluation_package():
+    assert evaluation_loaded_by(agent_module_names()) == []
+
+
+def test_fresh_interpreter_check_sees_an_evaluation_import():
+    """Counter-example: cli.py imports the evaluation package while it loads."""
+    assert "pitch_agent.evaluation" in evaluation_loaded_by(["pitch_agent.cli"])
 
 
 @pytest.mark.parametrize("relative, source", [
