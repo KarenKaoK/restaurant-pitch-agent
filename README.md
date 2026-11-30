@@ -87,18 +87,30 @@ set. The card is from a completed evaluation run with `granite4.2:8b` through Ol
          Confidence: medium | Support: 1 review (R15-002) | Addresses: PP3
 ```
 
-The model found the pain points and quoted the reviews. The products, confidence levels and
-support counts were then set by rule. R15-003 is about the food and the view, so it does not
-appear in the pain points.
+### Explanation of the example
 
-Two of the quotes are not in the reviews. R15-004 never says "The restaurant does not accept
-cards", and R15-005 never says "had to withdraw cash because the venue accepts only cash". The
-deterministic checks flagged both in the evaluation report:
+In short: the model found the right pain points and the rules recommended matching products,
+but two quotes have a small problem, which the checks caught.
+
+- **Model:** found the pain points and quoted the reviews. R15-003 (food and view) is not a pain
+  point.
+- **Rules:** set the products, confidence levels and support counts.
+- **Known weakness:** the quotes for R15-004 "The restaurant does not accept cards" and R15-005
+  "had to withdraw cash because the venue accepts only cash" are reworded, not verbatim. The
+  pain point itself is still right: both reviews do say that cards are not accepted.
+- **How it was found:** `pitch-agent eval` runs code checks on every card, without a model.
+  Check 3 tests each quote: after whitespace is normalised, it must appear in the review text
+  exactly, with the same case and punctuation, and have at least 3 words. It flagged both
+  quotes:
 
 ```text
 Check 3: PP1: R15-004: quote is not a verbatim excerpt of the review text;
          PP1: R15-005: quote is not a verbatim excerpt of the review text
 ```
+
+The checks report problems but do not fix them. This one is recorded as a known issue in
+[evaluation-results.md](specs/001-visit-card-agent/evaluation-results.md), and any fix goes
+through the spec first.
 
 ## Tech stack
 
